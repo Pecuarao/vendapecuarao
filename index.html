@@ -1926,6 +1926,10 @@ async function syncSaveOne(col, item) {
   let _fromOutbox = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : false;
   const key = _SB_KEY();
   if (!key || !item || item.id == null) return false;
+  // Marca como "pendente" ANTES de enviar. Sem isso, enquanto o envio estava em andamento o
+  // registro novo não estava na fila, e um recarregamento da lista nesse intervalo (mergeById)
+  // o descartava da tela até a próxima visita à guia.
+  if (!_fromOutbox) addToOutbox(col, item);
   try {
     const transform = _toRow[col];
     if (!transform) return false;
@@ -11237,10 +11241,16 @@ function OrcamentosPage(props) {
   const [editando, setEditando] = useState(null);
   const [filtro, setFiltro] = useState("todos");
   const [buscaProd, setBuscaProd] = useState("");
+  const [catProd, setCatProd] = useState("Todos");
+  const [limiteProd, setLimiteProd] = useState(60);
   const hoje = todayStr();
   const lblStyle = { fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase" };
 
   useEffect(() => {
+    // A página fica montada (como o Atacado). Ao voltar para a guia, relê o que foi salvo
+    // em outros lugares (ex.: PDV) e depois confere com o servidor.
+    if (props.visible === false) return;
+    setLista(load("pdv_orcamentos", []));
     syncLoadTable("orcamentos").then(rows => {
       if (!Array.isArray(rows)) return;
       const doServidor = rows.map(r => ({
@@ -11263,7 +11273,7 @@ function OrcamentosPage(props) {
         return merged;
       });
     });
-  }, []);
+  }, [props.visible]);
 
   const totaisDe = o => {
     const subtotal = (o.itens || []).reduce((s, i) => s + (+i.price || 0) * (+i.qty || 0), 0);
@@ -11351,10 +11361,50 @@ function OrcamentosPage(props) {
     const o = editando;
     const t = totaisDe(o);
     const termo = buscaProd.trim().toLowerCase();
-    const achados = termo.length < 2 ? [] : products.filter(p => (p.name || "").toLowerCase().includes(termo) || String(p.barcode || "").includes(termo)).slice(0, 8);
+    const categorias = ["Todos", ...Array.from(new Set(products.map(p => p.category || "Outros"))).sort((a, b) => String(a).localeCompare(String(b), "pt-BR"))];
+    const filtrados = products
+      .filter(p => (catProd === "Todos" || (p.category || "Outros") === catProd) &&
+        (!termo || (p.name || "").toLowerCase().includes(termo) || String(p.barcode || "").includes(termo)))
+      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
+    const visiveis = filtrados.slice(0, limiteProd);
+    const qtdNoOrc = id => (o.itens || []).filter(i => i.id === id).reduce((sum, i) => sum + (+i.qty || 0), 0);
+    // Clicar no card adiciona o produto; clicar de novo soma +1 na quantidade
     const addItem = p => {
-      setEditando(e => ({ ...e, itens: [...(e.itens || []), { id: p.id, name: p.name, qty: 1, price: p.price || 0 }] }));
-      setBuscaProd("");
+      setEditando(e => {
+        const itens = e.itens || [];
+        const existe = itens.some(i => i.id === p.id);
+        return { ...e, itens: existe
+          ? itens.map(i => i.id === p.id ? { ...i, qty: (+i.qty || 0) + 1 } : i)
+          : [...itens, { id: p.id, name: p.name, qty: 1, price: p.price || 0 }] };
+      });
+    };
+    const cardProduto = p => {
+      const q = qtdNoOrc(p.id);
+      return h("div", {
+        key: p.id,
+        onClick: () => addItem(p),
+        style: {
+          background: "var(--bg-card)",
+          border: "1px solid " + (q > 0 ? "#E8682A" : "var(--bg-elevated)"),
+          borderRadius: 12,
+          overflow: "hidden",
+          cursor: "pointer",
+          position: "relative",
+          userSelect: "none",
+          WebkitTapHighlightColor: "transparent"
+        }
+      },
+        p.photo
+          ? h("div", { style: { width: "100%", height: 70, overflow: "hidden", background: "var(--bg-app)" } },
+              h("img", { src: p.photo, alt: "", loading: "lazy", style: { width: "100%", height: "100%", objectFit: "cover" } }))
+          : h("div", { style: { width: "100%", height: 6, background: "var(--bg-app)" } }),
+        q > 0 && h("div", {
+          style: { position: "absolute", top: 6, right: 6, background: "var(--accent-strong)", color: "#fff", borderRadius: 20, fontSize: 11, fontWeight: 700, padding: "1px 8px", zIndex: 1 }
+        }, "×" + q),
+        h("div", { style: { padding: 10 } },
+          h("div", { style: { fontSize: 12, fontWeight: 600, lineHeight: 1.25, minHeight: 30, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, p.name),
+          h("div", { style: { fontSize: 14, fontWeight: 800, color: "#E8682A", marginTop: 4 } }, fmt(p.price || 0)),
+          (+p.stock || 0) <= 0 && h("div", { style: { fontSize: 10, color: "var(--text-tertiary)", marginTop: 2 } }, "sem estoque")));
     };
     const setItem = (idx, campo, valor) => setEditando(e => ({ ...e, itens: e.itens.map((it, i) => i === idx ? { ...it, [campo]: valor } : it) }));
     const delItem = idx => setEditando(e => ({ ...e, itens: e.itens.filter((_, i) => i !== idx) }));
@@ -11367,19 +11417,31 @@ function OrcamentosPage(props) {
         campo("Cliente", o.cliente, v => setEditando(e => ({ ...e, cliente: v }))),
         campo("Telefone (WhatsApp)", o.telefone, v => setEditando(e => ({ ...e, telefone: v }))),
         campo("Válido até", o.validade, v => setEditando(e => ({ ...e, validade: v })), "date"),
-        h("div", { style: { ...lblStyle, marginBottom: 4 } }, "Adicionar produto"),
-        h("input", { style: { ...S.input, marginBottom: 6 }, placeholder: "Buscar por nome ou código...", value: buscaProd, onChange: e => setBuscaProd(e.target.value) }),
-        achados.map(p => h("div", {
-          key: p.id,
-          onClick: () => addItem(p),
-          style: { padding: "8px 10px", borderBottom: "1px solid var(--bg-elevated)", cursor: "pointer", fontSize: 13, display: "flex", justifyContent: "space-between" }
-        }, h("span", null, p.name), h("span", { style: { color: "var(--text-secondary)" } }, fmt(p.price || 0)))),
+        h("div", { style: { ...lblStyle, marginBottom: 4 } }, "Adicionar produto (toque no card)"),
+        h("input", { style: { ...S.input, marginBottom: 8 }, placeholder: "Buscar por nome ou código...", value: buscaProd, onChange: e => { setBuscaProd(e.target.value); setLimiteProd(60); } }),
+        h("div", { style: { display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 4 } },
+          categorias.map(c => h("button", {
+            key: c,
+            onClick: () => { setCatProd(c); setLimiteProd(60); },
+            style: { ...S.btn(catProd === c ? "primary" : "ghost"), padding: "6px 12px", fontSize: 12, whiteSpace: "nowrap", flexShrink: 0 }
+          }, c))),
+        h("div", { style: { fontSize: 12, color: "var(--text-secondary)", marginBottom: 8 } },
+          (o.itens || []).length + " item(ns) no orçamento · " + fmt(t.total)),
+        filtrados.length === 0
+          ? h("div", { style: { textAlign: "center", padding: "24px 12px", color: "var(--text-tertiary)", fontSize: 13 } }, "Nenhum produto encontrado.")
+          : h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 10, maxHeight: 380, overflowY: "auto", padding: 2, marginBottom: 10 } },
+              visiveis.map(cardProduto),
+              filtrados.length > visiveis.length && h("button", {
+                onClick: () => setLimiteProd(l => l + 60),
+                style: { ...S.btn("ghost"), gridColumn: "1 / -1", padding: 10, fontSize: 12 }
+              }, "Mostrar mais (" + (filtrados.length - visiveis.length) + ")")),
+        (o.itens || []).length > 0 && h("div", { style: { ...lblStyle, marginBottom: 4 } }, "Itens do orçamento"),
         (o.itens || []).map((it, idx) => h("div", {
           key: idx,
           style: { display: "flex", gap: 6, alignItems: "center", padding: "6px 0", borderBottom: "1px solid var(--bg-elevated)" }
         },
           h("div", { style: { flex: 1, fontSize: 13 } }, it.name),
-          h("input", { style: { ...S.input, width: 60, padding: "6px" }, type: "number", min: "1", value: it.qty, onChange: e => setItem(idx, "qty", +e.target.value || 0) }),
+          h("input", { style: { ...S.input, width: 60, padding: "6px" }, type: "number", min: "0", step: "any", value: it.qty, onChange: e => setItem(idx, "qty", +e.target.value || 0) }),
           h("input", { style: { ...S.input, width: 90, padding: "6px" }, type: "number", step: "0.01", value: it.price, onChange: e => setItem(idx, "price", +e.target.value || 0) }),
           h("button", { onClick: () => delItem(idx), style: { ...S.btn("ghost"), padding: "4px 8px", color: "#ef4444" } }, "✕"))),
         campo("Desconto (R$)", o.desconto, v => setEditando(e => ({ ...e, desconto: +v || 0 })), "number"),
@@ -11410,7 +11472,7 @@ function OrcamentosPage(props) {
 
   return h("div", null,
     h("button", {
-      onClick: () => props.onNovo && props.onNovo(),
+      onClick: () => setEditando(novoOrc()),
       style: { ...S.btn("primary"), width: "100%", padding: 10, marginBottom: 12 }
     }, "+ Novo orçamento"),
     h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 } },
@@ -11422,7 +11484,7 @@ function OrcamentosPage(props) {
           const t = totaisDe(o);
           return h("div", {
             key: o.id,
-            onClick: () => props.onEditar && props.onEditar(o),
+            onClick: () => setEditando({ ...o, itens: (o.itens || []).map(i => ({ ...i })) }),
             style: { ...S.card, padding: "12px 14px", marginBottom: 8, cursor: "pointer" }
           },
             h("div", { style: { display: "flex", justifyContent: "space-between", gap: 8 } },
@@ -18764,13 +18826,16 @@ function PDVApp() {
     S: S,
     sales: sales,
     notify: notify
-  }), page === "orcamentos" && /*#__PURE__*/React.createElement(OrcamentosPage, {
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: page === "orcamentos" ? "block" : "none"
+    }
+  }, /*#__PURE__*/React.createElement(OrcamentosPage, {
     S: S,
     products: products,
     notify: notify,
-    onNovo: novoOrcamentoPDV,
-    onEditar: editarOrcamentoPDV
-  }), page === "agente" && /*#__PURE__*/React.createElement(AgentePage, {
+    visible: page === "orcamentos"
+  })), page === "agente" && /*#__PURE__*/React.createElement(AgentePage, {
     S: S,
     products: products,
     persistP: persistP,
