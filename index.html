@@ -12297,33 +12297,80 @@ function EntregasPage(_ref24) {
         display: "flex",
         gap: 4,
         flex: 1,
-        minWidth: 0,
-        overflowX: "auto",
-        WebkitOverflowScrolling: "touch",
-        scrollbarWidth: "none"
+        minWidth: 0
       }
-    }, STATUS.filter(s => s.id !== ped.status).map(s => /*#__PURE__*/React.createElement("button", {
-      key: s.id,
-      onClick: () => moverStatus(ped.id, s.id),
-      style: {
-        flexGrow: 1,
-        flexShrink: 0,
-        whiteSpace: "nowrap",
-        padding: "8px 12px",
-        borderRadius: 8,
-        border: "1px solid " + s.border,
-        background: s.bg,
-        color: s.color,
-        cursor: "pointer",
-        fontFamily: "'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif",
-        fontWeight: 600,
-        fontSize: 11,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 4
-      }
-    }, s.emoji, " ", s.label))), /*#__PURE__*/React.createElement("button", {
+    }, (() => {
+      // Pedido e Concluído continuam botões; Separando + Em Rota viram um seletor (como a Modalidade)
+      const btn = st => /*#__PURE__*/React.createElement("button", {
+        key: st.id,
+        onClick: () => moverStatus(ped.id, st.id),
+        style: {
+          flex: "1 1 0",
+          minWidth: 0,
+          boxSizing: "border-box",
+          overflow: "hidden",
+          whiteSpace: "nowrap",
+          padding: "8px 4px",
+          borderRadius: 8,
+          border: "1px solid " + st.border,
+          background: st.bg,
+          color: st.color,
+          cursor: "pointer",
+          fontFamily: "'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif",
+          fontWeight: 600,
+          fontSize: 11,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 4
+        }
+      }, st.emoji, " ", st.label);
+      const emAndamento = ped.status === "separando" || ped.status === "rota";
+      const stAtual = emAndamento ? ST[ped.status] : null;
+      const optStyle = {
+        color: "var(--text-primary)",
+        background: "var(--bg-card)"
+      };
+      const seletor = /*#__PURE__*/React.createElement("select", {
+        key: "sel-andamento",
+        value: emAndamento ? ped.status : "",
+        onChange: e => {
+          if (e.target.value) moverStatus(ped.id, e.target.value);
+        },
+        style: {
+          ...S.input,
+          width: "auto",
+          flex: "1 1 0",
+          minWidth: 0,
+          boxSizing: "border-box",
+          padding: "8px 2px",
+          fontSize: 11,
+          fontWeight: 600,
+          borderRadius: 8,
+          cursor: "pointer",
+          ...(stAtual ? {
+            color: stAtual.color,
+            borderColor: stAtual.border
+          } : {})
+        }
+      }, /*#__PURE__*/React.createElement("option", {
+        value: "",
+        disabled: true,
+        hidden: true,
+        style: optStyle
+      }, "\uD83D\uDCE6 Separando"), /*#__PURE__*/React.createElement("option", {
+        value: "separando",
+        style: optStyle
+      }, ST.separando.emoji + " " + ST.separando.label), /*#__PURE__*/React.createElement("option", {
+        value: "rota",
+        style: optStyle
+      }, ST.rota.emoji + " " + ST.rota.label));
+      const saida = [];
+      if (ped.status !== "pedido") saida.push(btn(ST.pedido));
+      saida.push(seletor);
+      if (ped.status !== "concluido") saida.push(btn(ST.concluido));
+      return saida;
+    })()), /*#__PURE__*/React.createElement("button", {
       onClick: () => enviarWhatsPedido(ped),
       style: {
         ...S.btn("ghost"),
