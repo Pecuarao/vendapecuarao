@@ -16851,21 +16851,12 @@ function PDVApp() {
     const isPrazo = s.payment === "A Prazo";
     const linhas = ["🧾 *RECIBO DE VENDA*", "📅 " + s.date + " " + s.time, "", "👤 *Cliente:* " + ((cliente === null || cliente === void 0 ? void 0 : cliente.name) || s.customer), cliente !== null && cliente !== void 0 && cliente.cpf ? "📋 CPF/CNPJ: " + cliente.cpf : "", "", "*Itens:*", ...s.items.map(i => "• " + i.qty + "× " + i.name + " — " + fmt(i.price * i.qty)), "", "💰 *TOTAL: " + fmt(s.total) + "*", "💳 Pagamento: " + s.payment, isPrazo ? "⚠️ *Venda a prazo — aguardando pagamento*" : "", "", "Obrigado pela preferência! 🙏"].filter(v => v !== null && v !== undefined && v !== "");
     const texto = linhas.join("\n");
-    if (navigator.share) {
-      navigator.share({
-        title: "Recibo de Venda",
-        text: texto
-      }).catch(() => {});
-    } else {
-      // Tenta abrir WhatsApp
-      const tel = cliente !== null && cliente !== void 0 && cliente.phone ? cliente.phone.replace(/\D/g, "") : "";
-      if (tel) {
-        window.open("https://wa.me/55" + tel + "?text=" + encodeURIComponent(texto), "_blank");
-      } else {
-        var _navigator$clipboard;
-        (_navigator$clipboard = navigator.clipboard) === null || _navigator$clipboard === void 0 || _navigator$clipboard.writeText(texto).then(() => notify("Texto copiado!")).catch(() => notify("Copie o texto manualmente", "warn"));
-      }
-    }
+    // Mesmo comportamento do orçamento: abre direto o WhatsApp (wa.me) com o texto pronto.
+    // Se o cliente tem telefone, vai direto para ele; senão abre o WhatsApp para escolher o contato.
+    const tel = String((cliente && cliente.phone) || "").replace(/\D/g, "");
+    const numero = tel ? (tel.length > 11 ? tel : "55" + tel) : "";
+    const url = (numero ? "https://wa.me/" + numero : "https://wa.me/") + "?text=" + encodeURIComponent(texto);
+    window.open(url, "_blank");
   };
   const exportPDF = async () => {
     if (sales.length === 0) {
@@ -17778,7 +17769,7 @@ function PDVApp() {
   }, opt.label))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "grid",
-      gridTemplateColumns: screen.desktop ? "repeat(4,1fr)" : "1fr 1fr",
+      gridTemplateColumns: screen.desktop ? "repeat(3,1fr)" : "1fr 1fr",
       gap: screen.desktop ? 16 : 10,
       marginBottom: 16
     }
@@ -17791,11 +17782,6 @@ function PDVApp() {
     label: "Receita " + (dashPeriodo === "hoje" ? "Hoje" : dashPeriodo === "mes" ? "no Mês" : "(Total)"),
     value: fmt(todayRev),
     sub: "faturamento",
-    accent: "#E8682A"
-  }, {
-    label: "Receita Total",
-    value: fmt(totalRev),
-    sub: "acumulado",
     accent: "#E8682A"
   }, {
     label: "Produtos",
