@@ -12443,24 +12443,9 @@ function EntregasPage(_ref24) {
         value: "rota",
         style: optStyle
       }, ST.rota.emoji + " " + ST.rota.label));
-      const saida = [];
-      if (ped.status !== "pedido") saida.push(btn(ST.pedido));
-      saida.push(seletor);
-      if (ped.status !== "concluido") saida.push(btn(ST.concluido));
-      return saida;
-    })()), /*#__PURE__*/React.createElement("button", {
-      onClick: () => enviarWhatsPedido(ped),
-      style: {
-        ...S.btn("ghost"),
-        flexShrink: 0,
-        justifyContent: "center",
-        padding: "8px 12px",
-        fontSize: 12,
-        whiteSpace: "nowrap",
-        color: "#25D366",
-        borderColor: "#25D36640"
-      }
-    }, "\uD83D\uDCAC WhatsApp")), /*#__PURE__*/React.createElement("div", {
+      // Um botão para cada etapa (Separando e Em Rota lado a lado), menos a etapa atual
+      return ["pedido", "separando", "rota", "concluido"].filter(id => ST[id] && ped.status !== id).map(id => btn(ST[id]));
+    })())), /*#__PURE__*/React.createElement("div", {
       style: {
         display: "flex",
         gap: 8
@@ -12531,7 +12516,7 @@ function EntregasPage(_ref24) {
         overflow: "hidden",
         zIndex: 20
       }
-    }, [["80mm", "\uD83E\uDDFE T\xE9rmica 80mm"], ["termica2", "\uD83D\uDDBC\uFE0F T\xE9rmica 2 (imagem)"], ["a4", "\uD83D\uDCC4 Folha A4"]].map(_ref2c => {
+    }, [["80mm", "\uD83E\uDDFE T\xE9rmica 80mm"], ["termica2", "\uD83D\uDDBC\uFE0F T\xE9rmica 2 (imagem)"], ["whats", "\uD83D\uDCAC WhatsApp"], ["a4", "\uD83D\uDCC4 Folha A4"]].map(_ref2c => {
       let val = _ref2c[0],
         label = _ref2c[1];
       return /*#__PURE__*/React.createElement("button", {
@@ -12539,6 +12524,8 @@ function EntregasPage(_ref24) {
         onClick: () => {
           if (val === "thermer") {
             imprimirPedidoThermer(ped);
+          } else if (val === "whats") {
+            enviarWhatsPedido(ped);
           } else {
             imprimirBrowser(ped, val);
           }
