@@ -3109,6 +3109,7 @@ function ProductSheet(_ref9) {
     _useStateCM6 = _slicedToArray(_useStateCM5, 2),
     cosmosResultado = _useStateCM6[0],
     setCosmosResultado = _useStateCM6[1];
+  const [fotoErro, setFotoErro] = useState(false);
   const handleBuscarCosmos = async (codigoDireto) => {
     const codigo = codigoDireto || form.barcode;
     if (!codigo.trim()) {
@@ -3143,7 +3144,7 @@ function ProductSheet(_ref9) {
   };
   const usarCosmosFoto = () => {
     if (!cosmosResultado || !cosmosResultado.thumbnail) return;
-    set("photo", cosmosResultado.thumbnail);
+    set("photo", String(cosmosResultado.thumbnail).replace(/^http:\/\//i, "https://"));
   };
   const addExtraBarcode = code => {
     const c = (code || "").trim();
@@ -3285,7 +3286,11 @@ function ProductSheet(_ref9) {
       justifyContent: "center"
     }
   }, form.photo ? /*#__PURE__*/React.createElement("img", {
-    src: form.photo,
+    key: form.photo,
+    src: String(form.photo).replace(/^http:\/\//i, "https://"),
+    referrerPolicy: "no-referrer",
+    onError: () => setFotoErro(true),
+    onLoad: () => setFotoErro(false),
     style: {
       width: "100%",
       height: "100%",
@@ -3360,7 +3365,14 @@ function ProductSheet(_ref9) {
       padding: "8px",
       fontSize: 11
     }
-  }, "Remover")))), /*#__PURE__*/React.createElement("div", {
+  }, "Remover"), form.photo && fotoErro && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: "var(--danger)",
+      lineHeight: 1.4,
+      wordBreak: "break-all"
+    }
+  }, "\u26A0 A foto n\xE3o carregou (link quebrado, apagado ou bloqueado). Troque por C\xE2mera/Galeria. Endere\xE7o: " + String(form.photo).slice(0, 70))))), /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 12
     }
@@ -7534,7 +7546,8 @@ function AtacadoPage(_ref19) {
         setPhotoModal(prod);
       }
     }, /*#__PURE__*/React.createElement("img", {
-      src: prod.photo,
+      src: String(prod.photo).replace(/^http:\/\//i, "https://"),
+      referrerPolicy: "no-referrer",
       style: {
         width: "100%",
         height: "100%",
@@ -7640,7 +7653,8 @@ function AtacadoPage(_ref19) {
     },
     onClick: () => setPhotoModal(null)
   }, /*#__PURE__*/React.createElement("img", {
-    src: photoModal.photo,
+    src: String(photoModal.photo).replace(/^http:\/\//i, "https://"),
+    referrerPolicy: "no-referrer",
     style: {
       maxWidth: "100%",
       maxHeight: "70vh",
@@ -18753,7 +18767,8 @@ function PDVApp() {
         setPhotoModal(prod);
       }
     }, /*#__PURE__*/React.createElement("img", {
-      src: prod.photo,
+      src: String(prod.photo).replace(/^http:\/\//i, "https://"),
+      referrerPolicy: "no-referrer",
       style: {
         width: "100%",
         height: "100%",
@@ -18863,7 +18878,8 @@ function PDVApp() {
       padding: 20
     }
   }, /*#__PURE__*/React.createElement("img", {
-    src: photoModal.photo,
+    src: String(photoModal.photo).replace(/^http:\/\//i, "https://"),
+    referrerPolicy: "no-referrer",
     style: {
       maxWidth: "100%",
       maxHeight: "70vh",
@@ -19264,7 +19280,8 @@ function PDVApp() {
       cursor: "pointer"
     }
   }, prod.photo && /*#__PURE__*/React.createElement("img", {
-    src: prod.photo,
+    src: String(prod.photo).replace(/^http:\/\//i, "https://"),
+    referrerPolicy: "no-referrer",
     style: {
       width: 40,
       height: 40,
