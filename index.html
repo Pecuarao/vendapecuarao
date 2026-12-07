@@ -5669,7 +5669,9 @@ function CustomerSearch(_ref17) {
     open = _useState42[0],
     setOpen = _useState42[1];
   const ref = useRef(null);
-  const filtered = q.trim() ? customers.filter(c => c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone || '').includes(q) || (c.cpf || '').includes(q)) : customers;
+  // Endereço resumido do cliente (aparece abaixo do telefone na lista)
+  const enderecoCli = c => [c.rua && c.rua + (c.numero ? ', ' + c.numero : ''), c.bairro, c.cidade && c.cidade + (c.uf ? ' - ' + c.uf : '')].filter(Boolean).join(' · ');
+  const filtered = q.trim() ? customers.filter(c => c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone || '').includes(q) || (c.cpf || '').includes(q) || enderecoCli(c).toLowerCase().includes(q.toLowerCase())) : customers;
   const selected = value === 'Avulso' ? null : customers.find(c => c.name === value);
   useEffect(() => {
     const handler = e => {
@@ -5778,7 +5780,15 @@ function CustomerSearch(_ref17) {
       fontSize: 11,
       color: 'var(--text-secondary)'
     }
-  }, c.phone))), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
+  }, c.phone), enderecoCli(c) && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: 'var(--text-secondary)',
+      opacity: 0.85,
+      marginTop: 1,
+      lineHeight: 1.3
+    }
+  }, "\uD83D\uDCCD " + enderecoCli(c)))), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '12px 14px',
       color: 'var(--text-secondary)',
