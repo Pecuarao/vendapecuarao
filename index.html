@@ -4246,11 +4246,12 @@ const loadUsers = () => {
   } : x);
 };
 const saveUsers = v => {
+  const antes = new Map((load("pdv_users", null) || []).map(u => [u.id, JSON.stringify(u)]));
   save("pdv_users", v);
   // Sincroniza com Supabase
   const key = localStorage.getItem('_sb_key') || "";
   if (!key) return;
-  const rows = v.map(u => ({
+  const rows = v.filter(u => antes.get(u.id) !== JSON.stringify(u)).map(u => ({
     id: u.id,
     name: u.name,
     pin: u.pin,
@@ -4259,6 +4260,7 @@ const saveUsers = v => {
     active: u.active !== false,
     created_at: u.createdAt || Date.now()
   }));
+  if (!rows.length) return;
   fetch(SUPABASE_URL + "/rest/v1/users?on_conflict=id", {
     method: "POST",
     headers: {
@@ -4269,6 +4271,29 @@ const saveUsers = v => {
     },
     body: JSON.stringify(rows)
   }).catch(e => console.warn("[PDV] saveUsers falhou:", e.message));
+};
+// Exclui o usuário no servidor marcando como inativo (o app só carrega active=true).
+const deleteUserRemoto = async id => {
+  const key = localStorage.getItem('_sb_key') || "";
+  if (!key) return true;
+  try {
+    const r = await fetch(SUPABASE_URL + "/rest/v1/users?id=eq." + encodeURIComponent(id), {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": key,
+        ..._sbAuthH(key),
+        "Prefer": "return=representation"
+      },
+      body: JSON.stringify({ active: false })
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const rows = await r.json();
+    return Array.isArray(rows) && rows.length > 0;
+  } catch (e) {
+    console.warn("[PDV] deleteUserRemoto falhou:", id, e.message);
+    return false;
+  }
 };
 const loadUsersFromSupabase = async () => {
   const key = localStorage.getItem('_sb_key') || "";
@@ -4769,6 +4794,17 @@ function UsersPage(_ref11) {
   const persistU = v => {
     setUsers(v);
     saveUsers(v);
+  };
+  const excluirUsuario = async u => {
+    if (!window.confirm("Excluir o usuário " + u.name + "?")) return;
+    if (!(await deleteUserRemoto(u.id))) {
+      notify("Não foi possível excluir no servidor. Tente novamente.", "error");
+      return;
+    }
+    const resto = loadUsers().filter(x => x.id !== u.id);
+    setUsers(resto);
+    save("pdv_users", resto);
+    notify("Usuário excluído ✓");
   };
   const PERMS = [{
     k: "pdv",
@@ -5408,7 +5444,7 @@ function UsersPage(_ref11) {
         ...S.btn("danger"),
         padding: "8px 8px"
       },
-      onClick: () => persistU(users.filter(x => x.id !== u.id))
+      onClick: () => excluirUsuario(u)
     }, /*#__PURE__*/React.createElement(Icon, {
       name: "trash",
       size: 13
