@@ -741,6 +741,51 @@ function etqAuto(W, H, parc) {
   return L;
 }
 
+// ── Elgin L42: medidas fáceis de ajustar (mm) ───────────────────────────────
+const ETQ_3COL_W = 33, ETQ_3COL_H = 22, ETQ_3COL_GAP = 2; // GAP = espaço entre colunas (ajuste fino aqui)
+const ETQ_CALIB_KEY = "pec_etq_calibracao_v2";
+const ETQ_CALIB_PADRAO = { x: 0, y: 0 }; // x negativo = esquerda; y positivo = baixo
+const etqUsaCalib = p => p.tipo !== "folha" && ((+p.larg === ETQ_3COL_W && +p.alt === ETQ_3COL_H) || (+p.larg === 60 && +p.alt === 30));
+const etqCalib = () => Object.assign({}, ETQ_CALIB_PADRAO, load(ETQ_CALIB_KEY, {}));
+
+function etqTexto_(texto, x, y, w, h, pt, extra) {
+  return etqEl("texto", Object.assign({ texto: texto, x: x, y: y, w: w, h: h, pt: pt }, extra || {}));
+}
+function etqElementos60x30() {
+  const T = (t, y, h, pt, e) => etqTexto_(t, 2, y, 56, h, pt, e);
+  return [
+    T("{DESCRICAO}", 2, 8, 10, { negrito: true, caixaAlta: true, maxLinhas: 2 }),
+    T("{PRECO}", 10, 6.5, 16, { negrito: true }),
+    etqEl("barras", { x: 2, y: 16.5, w: 56, h: 8.4 }),
+    T("{CODIGO}", 25, 3, 7)
+  ];
+}
+function etqElementos33x22() {
+  const T = (t, y, h, pt, e) => etqTexto_(t, 1, y, ETQ_3COL_W - 2, h, pt, e);
+  return [
+    T("{DESCRICAO}", 0.6, 5.4, 6.5, { negrito: true, caixaAlta: true, maxLinhas: 2 }),
+    T("{PRECO}", 6, 4.8, 12, { negrito: true }),
+    etqEl("barras", { x: 1, y: 11, w: ETQ_3COL_W - 2, h: 7.6 }),
+    T("{CODIGO}", 18.7, 2.4, 6)
+  ];
+}
+function etqModelo60x30() {
+  return { id: "elgin-1col", nome: "Elgin L42 - 1 coluna — 60 × 30 mm", elementos: etqElementos60x30(),
+    papel: { tipo: "etiqueta", larg: 60, alt: 30, cols: 1, gapH: 0, gapV: 0, ml: 0, mt: 0, borda: false, largPapel: 60, centralizar: true, offX: 0, offY: 0 } };
+}
+function etqModelo3Col() {
+  const W = ETQ_3COL_W, H = ETQ_3COL_H;
+  return { id: "elgin-3col", nome: "Elgin L42 - 3 colunas — " + W + " × " + H + " mm", elementos: etqElementos33x22(),
+    papel: { tipo: "linha", larg: W, alt: H, cols: 3, gapH: ETQ_3COL_GAP, gapV: 0, ml: 0, mt: 0, borda: false, largPapel: 3 * W + 2 * ETQ_3COL_GAP, centralizar: true, offX: 0, offY: 0 } };
+}
+// Uma fileira com borda em cada etiqueta, usando a calibração atual
+function etqImprimirAlinhamento() {
+  const t = etqModelo3Col();
+  t.elementos.push(etqTexto_("", 0.5, 0.5, ETQ_3COL_W - 1, ETQ_3COL_H - 1, 6, { borda: true }));
+  const d = etqDocumento(t, [1, 2, 3].map(i => etqLabelHTML(t, { name: "PRODUTO TESTE " + i, price: 9.9, barcode: "7891234567895" }, {})));
+  printHTMLDoc(d.html, "Teste de alinhamento", d.modo, d.pageW, d.pageH);
+}
+
 function etqPadroes() {
   // Rolo: gapV = vão entre etiquetas (altura); largPapel = largura total do papel (Elgin: 60 a 110 mm)
   const mk = (id, nome, tipo, W, H, cols, gapH, gapV, ml, mt, parc, legado) => {
@@ -753,8 +798,8 @@ function etqPadroes() {
     };
   };
   return [
-    mk("elgin-1col", "Elgin L42 - 1 Coluna - 30 x 60", "etiqueta", 30, 60, 1, 0, 0, 0, 0, false, true),
-    mk("elgin-3col", "Elgin L42 - 3 Colunas - 20 x 30 (1 por página)", "etiqueta", 20, 30, 1, 0, 0, 0, 0, false, true),
+    etqModelo3Col(),
+    etqModelo60x30(),
     mk("elgin-3col-linha", "Elgin L42 - 3 Colunas - 20 x 30 (em linha)", "linha", 20, 30, 3, 0, 3, 0, 0),
     mk("1c-60x30", "1 Coluna - 60 x 30", "etiqueta", 60, 30, 1, 0, 3, 0, 0),
     mk("1c-110x30", "1 Coluna - 110 x 30", "etiqueta", 110, 30, 1, 0, 3, 0, 0),
@@ -792,11 +837,22 @@ function etqLoad() {
     }).concat(m.filter(x => ids.indexOf(x.id) < 0));
     save(ETQ_KEY, m); save(ETQ_VER_KEY, ETQ_VER);
   }
+  if (load("pec_etq_ver_elgin", 0) < 2) {
+    // Troca os modelos Elgin errados, põe o de 3 colunas em primeiro e o pré-seleciona
+    const resto = m.filter(x => x.id !== "elgin-3col" && x.id !== "elgin-1col");
+    m = [etqModelo3Col(), etqModelo60x30()].concat(resto);
+    const o = load(ETQ_OPT_KEY, {});
+    save(ETQ_OPT_KEY, Object.assign({}, o, { modeloId: "elgin-3col" }));
+    save(ETQ_KEY, m); save("pec_etq_ver_elgin", 2);
+  }
+  // As medidas de 3 colunas vêm sempre das constantes, mesmo com o modelo já salvo
+  const g = etqModelo3Col().papel;
+  m.forEach(x => { if (x.id === "elgin-3col") Object.assign(x.papel, { larg: g.larg, alt: g.alt, gapH: g.gapH, largPapel: g.largPapel }); });
   return m.map(etqNorm);
 }
 function etqSaveAll(list) { save(ETQ_KEY, list); }
 function etqOpts() {
-  return Object.assign({ modeloId: "elgin-1col", qtdModo: "um", qtdN: 1, parcelado: false, parcelas: 1, juro: 0, inicio: 1 }, load(ETQ_OPT_KEY, {}));
+  return Object.assign({ modeloId: "elgin-3col", qtdModo: "um", qtdN: 1, parcelado: false, parcelas: 1, juro: 0, inicio: 1 }, load(ETQ_OPT_KEY, {}));
 }
 const etqR2 = v => Math.round(v * 100) / 100;
 // Geometria real da página de impressão (rolo: papel = largura total; altura = etiqueta + vão)
@@ -897,7 +953,8 @@ function etqFit(text, wMm, hMm, ptMax, bold, ajustar) {
 }
 
 // ── Código de barras em SVG (sem scripts) ───────────────────────────────────
-function etqBar(code, formato) {
+function etqBar(code, formato, largura) {
+  const mod = largura && largura < 40 ? 0.25 : 0.375;
   code = String(code || "");
   if (!code || typeof JsBarcode === "undefined") return { html: "", modulos: 0 };
   const tentar = fm => {
@@ -909,10 +966,14 @@ function etqBar(code, formato) {
     svg.setAttribute("height", "100%");
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("shape-rendering", "crispEdges");
+    const modulos = parseFloat(vb[2]) || 0;
+    // largura por barra em pontos inteiros da L42 (203 dpi), sem passar de 90% (zona de silêncio)
+    svg.setAttribute("style", "display:block;margin:0 auto;height:100%;width:min(90%," + (modulos * mod).toFixed(2) + "mm)");
     return { html: svg.outerHTML, modulos: parseFloat(vb[2]) || 0 };
   };
   try {
-    if (formato === "ean13" && /^\d{12,13}$/.test(code)) { try { return tentar("EAN13"); } catch (e) {} }
+    const ean = /^\d{13}$/.test(code) ? "EAN13" : /^\d{8}$/.test(code) ? "EAN8" : "";
+    if (ean) { try { const r = tentar(ean); if (r.modulos) return r; } catch (e) {} } // dígito verificador inválido cai no CODE128
     return tentar("CODE128");
   } catch (e) { return { html: "", modulos: 0 }; }
 }
@@ -934,11 +995,15 @@ const etqCssObj = c => { const o = {}; Object.keys(c).forEach(k => { o[k.replace
 
 function etqElInner(el, tok) {
   if (el.tipo === "linha") return "";
-  if (el.tipo === "barras") return tok.CODIGO ? etqBar(tok.CODIGO, el.formato).html : "";
+  if (el.tipo === "barras") return tok.CODIGO ? etqBar(tok.CODIGO, el.formato, el.w).html : "";
   let t = etqTexto(el.texto, tok);
   if (el.caixaAlta) t = t.toUpperCase();
   if (!t.trim()) return "";
-  const f = etqFit(t, el.w, el.h, el.pt, el.negrito, el.ajustar);
+  let f = etqFit(t, el.w, el.h, el.pt, el.negrito, el.ajustar);
+  // limite de linhas: corta palavras do fim e marca com reticências
+  for (let w = t.split(/\s+/); el.maxLinhas && f.lines.length > el.maxLinhas && w.length > 1;) {
+    w.pop(); f = etqFit(w.join(" ") + "…", el.w, el.h, el.pt, el.negrito, el.ajustar);
+  }
   return f.lines.map(l => "<div style='white-space:nowrap;font-size:" + f.pt + "pt;line-height:1.12;min-height:1em'>" + etqEsc(l) + "</div>").join("");
 }
 
@@ -973,7 +1038,7 @@ function etqDocumento(tpl, labels) {
     // na largura do papel (centralizada ou pela margem) com ajustes finos X/Y.
     pageW = g.paperW; pageH = g.pageH;
     css += "@page{size:" + pageW + "mm " + pageH + "mm;margin:0}.pg{position:relative;width:" + pageW + "mm;height:" + etqR2(pageH - 0.4) + "mm;page-break-after:always;break-after:page;overflow:hidden}" +
-      ".row{position:absolute;left:" + g.x0 + "mm;top:" + g.y0 + "mm;display:flex;gap:" + (g.gH || 0) + "mm}";
+      ".row{position:absolute;left:" + g.x0 + "mm;top:" + g.y0 + "mm;" + (etqUsaCalib(p) ? "transform:translate(" + (+etqCalib().x || 0) + "mm," + (+etqCalib().y || 0) + "mm);" : "") + "display:flex;gap:" + (g.gH || 0) + "mm}";
     for (let i = 0; i < labels.length; i += cols) body += "<div class='pg'><div class='row'>" + labels.slice(i, i + cols).join("") + "</div></div>";
   }
   return { html: "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Etiquetas</title><style>" + css + "</style></head><body>" + body + "</body></html>", pageW: pageW, pageH: pageH, modo: modo };
@@ -1274,6 +1339,8 @@ function EtqOpcoes() {
   const _m = React.useState(etqLoad), modelos = _m[0], setModelos = _m[1];
   const _o = React.useState(etqOpts), o = _o[0], setO = _o[1];
   const _g = React.useState(false), ger = _g[0], setGer = _g[1];
+  const _c = React.useState(etqCalib), cal = _c[0], setCal = _c[1];
+  const updCal = pt => { const n = Object.assign({}, cal, pt); setCal(n); save(ETQ_CALIB_KEY, n); };
   const upd = pt => { const n = Object.assign({}, o, pt); setO(n); save(ETQ_OPT_KEY, n); };
   const tpl = modelos.find(m => m.id === o.modeloId) || modelos[0];
   const temParc = tpl.elementos.some(e => e.cond === "parcelado");
@@ -1289,6 +1356,12 @@ function EtqOpcoes() {
     etqAvisoPapel(tpl.papel) ? etqH("div", { style: { fontSize: 11, color: "#F07030", marginTop: 4 } }, etqAvisoPapel(tpl.papel)) : null,
     etqH("div", { style: { fontSize: 11, color: "var(--text-secondary)", marginTop: 4 } }, etqDicaImpressao(tpl.papel)),
     etqAvisoNavegador() ? etqH("div", { style: { fontSize: 12, color: "#F07030", marginTop: 6, lineHeight: 1.4 } }, etqAvisoNavegador()) : null,
+    etqUsaCalib(tpl.papel) ? etqH("div", { style: { marginTop: 14 } },
+      etqH("div", { style: { fontSize: 12, color: "var(--text-secondary)", marginBottom: 6 } }, "Alinhamento (mm): negativo = esquerda / cima"),
+      etqH("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
+        etqH(EtqNum, { label: "Mover para esquerda/direita", value: cal.x, step: 0.5, onChange: v => updCal({ x: v }) }),
+        etqH(EtqNum, { label: "Mover para cima/baixo", value: cal.y, step: 0.5, onChange: v => updCal({ y: v }) })),
+      etqH("button", { style: Object.assign({}, ETQ_UI.btn(), { width: "100%", marginTop: 8 }), onClick: etqImprimirAlinhamento }, "Imprimir teste de alinhamento")) : null,
     etqH("div", { style: { fontSize: 12, color: "var(--text-secondary)", margin: "14px 0 4px" } }, "Quantidade"),
     radio("um", "1 etiqueta para cada produto"),
     radio("n", "", [mini(o.qtdN, v => upd({ qtdN: v }), o.qtdModo !== "n"), "para cada produto"]),
